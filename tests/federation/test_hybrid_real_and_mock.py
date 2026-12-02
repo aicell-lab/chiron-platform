@@ -246,12 +246,18 @@ async def main() -> int:
             real_key = next((r for r in registered if r.endswith(args.trainer)), None)
 
             if got is not None and structure(got) == structure(reference):
-                # The real site's declared sample count is one batch limit's
-                # worth of its dataset, which is what the trainer reports as
-                # num_examples for a limited fit.
+                # The real site's declared sample count is its WHOLE training
+                # set, whatever batch cap the round ran under. limit_train_batches
+                # is a compute budget and says nothing about how many cells the
+                # site holds (#0011).
+                #
+                # This used to read `min(n_r, LIMIT_TRAIN_BATCHES * batch_size)`,
+                # which was the old behaviour and is now wrong. It passed only
+                # because this test's real site holds 16 cells and 16 == 2 * 8,
+                # so the cap and the dataset size coincided. With any larger
+                # real site it declared the wrong share and the alpha check
+                # below would have failed against correct code.
                 n_r = int(props.get("train_samples") or 0)
-                if LIMIT_TRAIN_BATCHES:
-                    n_r = min(n_r, LIMIT_TRAIN_BATCHES * int(props.get("max_batch_size") or 8))
                 share = n_r / (n_r + MOCK_EXAMPLES * len(specs))
 
                 # alpha = <G - M, P - M> / <P - M, P - M> over every element of
